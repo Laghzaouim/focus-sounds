@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Focus sounds</title>
 <style>
-  :root { --bg:#191919; --fg:#fff; --track:rgba(255,255,255,.14); --sel-fg:#191919; }
+  :root { --b:clamp(20px, min(10vw, 42vh), 40px); --bg:#191919; --fg:#fff; --track:rgba(255,255,255,.14); --sel-fg:#191919; }
   :root[data-theme="light"] { --bg:#fff; --fg:#191919; --track:rgba(0,0,0,.07); --sel-fg:#fff; }
   * { box-sizing:border-box; margin:0; }
   [hidden] { display:none !important; }
@@ -15,38 +15,70 @@
     background:var(--bg); color:var(--fg);
     font-family:ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     display:grid; grid-template-columns:minmax(0, 1fr) auto minmax(0, 1fr); align-items:center; align-content:center;
-    column-gap:clamp(8px, 2.4vw, 16px); padding:clamp(4px, 3vmin, 16px); user-select:none; -webkit-user-select:none;
+    column-gap:clamp(6px, 2.4vw, 16px); row-gap:clamp(6px, 4vh, 14px); padding:clamp(2px, 3vmin, 16px); user-select:none; -webkit-user-select:none;
     overflow:hidden;
   }
   /* left: sound choice · middle: PLAY · right: shuffle and volume. Both sides fold open the same way. */
   .tabs { justify-self:end; }
-  .more { justify-self:start; display:flex; align-items:center; gap:clamp(6px, 1.6vw, 10px); max-width:100%; }
-  .opts { display:flex; align-items:center; gap:clamp(6px, 1.6vw, 10px); overflow:hidden; max-width:260px; opacity:1; flex:1 1 auto; min-width:0;
-    transition:max-width .25s, opacity .2s; }
-  .more.closed .opts { max-width:0; opacity:0; pointer-events:none; }
-  #shuf[aria-pressed="true"], #moreBtn[aria-expanded="true"] { background:var(--fg); color:var(--sel-fg); }
-  #vol { flex:0 1 auto; width:clamp(90px, 16vw, 130px); min-width:56px; accent-color:var(--fg); cursor:pointer; }
-  /* small widget: while the right side is open, PLAY moves over a little to make room for the slider */
-  @media (max-width:560px) { body.more-open { grid-template-columns:auto auto minmax(0, 1fr); justify-content:center; } }
-  .tabs { display:flex; align-items:center; flex-wrap:nowrap; gap:2px; padding:clamp(3px, 1.2vw, 6px); border-radius:999px; background:var(--track); max-width:100%; overflow-x:auto; scrollbar-width:none;
+  .more { justify-self:start; }
+  /* both sides: a filled pill; tapped, it opens into a light track with the choices, and folds back */
+  .tabs, .more { display:flex; align-items:center; flex-wrap:nowrap; gap:2px; padding:clamp(1px, min(1.2vw, 3vh), 6px); border-radius:999px; background:var(--track); max-width:100%;
     transition:background .25s, padding .25s, gap .25s; }
-  .tabs.closed { background:transparent; padding:0; gap:0; }
+  .more { gap:clamp(2px, 1vw, 8px); }
+  .tabs.closed, .more.closed { background:transparent; padding:0; gap:0; }
+  .opts { display:flex; align-items:center; gap:clamp(2px, 1vw, 8px); overflow:hidden; max-width:300px; opacity:1; min-width:0; padding-right:clamp(2px, 1vw, 8px);
+    transition:max-width .25s, opacity .2s, padding .25s; }
+  .more.closed .opts { max-width:0; opacity:0; padding:0; pointer-events:none; }
+  #vol { flex:0 1 auto; width:clamp(60px, 14vw, 120px); min-width:36px; accent-color:var(--fg); cursor:pointer; }
+  .pill .ico { display:none; width:1.25em; height:1.25em; }
+  .tabs { overflow-x:auto; scrollbar-width:none; }
   .tabs button { transition:max-width .25s, padding .25s, opacity .2s; max-width:140px; overflow:hidden; white-space:nowrap; }
   .tabs.closed button:not([aria-pressed="true"]) { max-width:0; padding-left:0; padding-right:0; opacity:0; pointer-events:none; }
   .tabs::-webkit-scrollbar { display:none; }
-  .tabs button {
-    flex:none; font:inherit; font-weight:700; font-size:clamp(11px, min(3.6vw, 11vh), 15px); line-height:1.25; color:var(--fg); opacity:.85;
-    background:none; border:0; border-radius:999px; padding:clamp(4px, min(1.6vw, 4vh), 8px) clamp(6px, 2.6vw, 15px); cursor:pointer;
+  .tabs button, .pill {
+    flex:none; font:inherit; font-weight:700; font-size:clamp(10px, min(3.6vw, 11vh), 15px); line-height:1.25; color:var(--fg); opacity:.85;
+    background:none; border:0; border-radius:999px; padding:clamp(2px, min(1.6vw, 4vh), 8px) clamp(6px, 2.6vw, 15px); cursor:pointer;
   }
-  .tabs button[aria-pressed="true"] { background:var(--fg); color:var(--sel-fg); opacity:1; }
-  .tabs button:focus-visible, .ctrl:focus-visible { outline:2px solid var(--fg); outline-offset:3px; }
+  .tabs button[aria-pressed="true"], .pill.sel, .pill[aria-pressed="true"] { background:var(--fg); color:var(--sel-fg); opacity:1; }
+  .pill { display:flex; align-items:center; justify-content:center; white-space:nowrap; }
+  .tabs button:focus-visible, .pill:focus-visible, .ctrl:focus-visible { outline:2px solid var(--fg); outline-offset:3px; }
   .play.wait { animation:pulse 1.2s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity:.45 } }
   .row { display:flex; align-items:center; gap:14px; }
   .ctrl { font:inherit; color:var(--fg); background:none; border:2px solid var(--fg); cursor:pointer; display:grid; place-items:center; }
-  .play { height:clamp(28px, min(10vw, 30vh), 40px); min-width:clamp(96px, 30vw, 130px); padding:0 clamp(14px, 4vw, 22px); border-radius:14px; font-weight:800; font-size:clamp(13px, min(4.6vw, 14vh), 19px); letter-spacing:.12em; }
-  .round { width:clamp(28px, min(10vw, 30vh), 40px); height:clamp(28px, min(10vw, 30vh), 40px); border-radius:50%; }
-  .round svg { width:clamp(14px, min(5vw, 15vh), 20px); height:clamp(14px, min(5vw, 15vh), 20px); }
+  .play { height:var(--b); min-width:clamp(96px, 30vw, 130px); padding:0 clamp(14px, 4vw, 22px); border-radius:14px; font-weight:800; font-size:clamp(12px, min(4.6vw, 14vh), 19px); letter-spacing:.12em; }
+  .play svg { display:none; width:48%; height:48%; }
+  .round { width:var(--b); height:var(--b); border-radius:50%; }
+  .round svg { width:50%; height:50%; }
+
+  /* ---------- every size ----------
+     very narrow: PLAY and Controls become icons
+     narrow and tall: everything stacks vertically
+     very small: only the play / pause icon (media keys still change sound and song) */
+  @media (max-width:299px) {
+    .play { width:var(--b); min-width:0; padding:0; border-radius:50%; }
+    .play .lbl { display:none; }
+    .play:not(.on) .i-play, .play.on .i-pause { display:block; }
+    .pill .lbl { display:none; }
+    .pill .ico { display:block; }
+    .pill { padding-left:clamp(2px, min(1.6vw, 4vh), 8px); padding-right:clamp(2px, min(1.6vw, 4vh), 8px); }
+  }
+  /* narrow: only one side open at a time */
+  @media (max-width:639px) { body.more-open .tabs { display:none; } body.tabs-open .more { display:none; } body.more-open, body.tabs-open { grid-template-columns:auto auto; justify-content:center; } }
+  @media (max-width:239px) and (min-height:120px) {
+    :root { --b:clamp(24px, min(20vw, 22vh), 44px); }
+    body { grid-template-columns:minmax(0, 1fr); justify-items:center; }
+    body.more-open { grid-template-columns:minmax(0, 1fr); }
+    .tabs, .more { justify-self:center; }
+    body.more-open, body.tabs-open { grid-template-columns:minmax(0, 1fr); }
+    body.more-open .tabs, body.tabs-open .more { display:flex; }
+    .more:not(.closed) { flex-wrap:wrap; justify-content:center; border-radius:16px; }
+    #vol { min-width:30px; width:clamp(30px, 45vw, 90px); }
+  }
+  @media (max-width:129px) and (max-height:119px), (max-width:79px), (max-height:21px) {
+    body { grid-template-columns:auto; justify-content:center; }
+    .tabs, .more { display:none !important; }
+  }
   .row { gap:clamp(8px, 2.6vw, 12px); }
   .ctrl:active { transform:scale(.96); }
   .note { position:fixed; bottom:8px; font-size:12px; opacity:.5; }
@@ -54,11 +86,11 @@
 </head>
 <body>
   <div class="tabs closed" role="group" aria-label="Sound"></div>
-  <button class="ctrl play" id="play">PLAY</button>
-  <div class="more closed" id="more">
-    <button class="ctrl round" id="moreBtn" aria-label="Shuffle and volume" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
+  <button class="ctrl play" id="play" aria-label="Play"><span class="lbl">PLAY</span><svg class="i-play" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg><svg class="i-pause" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></button>
+  <div class="more closed" id="more" role="group" aria-label="Controls">
+    <button class="pill sel" id="moreBtn" aria-expanded="false" aria-label="Controls"><span class="lbl">Controls</span><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
     <div class="opts">
-      <button class="ctrl round" id="shuf" aria-label="Shuffle" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h4v4M4 20 20 4M20 16v4h-4M14 14l6 6M4 4l5 5"/></svg></button>
+      <button class="pill" id="shuf" aria-label="Shuffle" aria-pressed="false"><span class="lbl">Shuffle</span><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h4v4M4 20 20 4M20 16v4h-4M14 14l6 6M4 4l5 5"/></svg></button>
       <input type="range" id="vol" min="5" max="100" step="1" aria-label="Volume">
     </div>
   </div>
@@ -340,10 +372,12 @@ const stopKind = s => s.kind === "playlist" ? stopPlaylist() : stopGen(s);
 
 /* The sound choices stay folded into one pill; tap it to see all, they fold back after a choice. */
 let closeTimer;
-function openTabs() { tabs.classList.remove("closed"); tabs.setAttribute("aria-expanded", "true"); closeTabs(6000); }
+function openTabs() { if (typeof openMore === "function") openMore(false); tabs.classList.remove("closed"); tabs.setAttribute("aria-expanded", "true"); document.body.classList.add("tabs-open"); closeTabs(6000);
+  setTimeout(() => { const b = tabs.querySelector('[aria-pressed="true"]');   // the chosen sound stays in sight
+    if (b) tabs.scrollLeft = Math.max(0, b.offsetLeft + b.offsetWidth - tabs.clientWidth + 8); }, 300); }
 function closeTabs(ms) {
   clearTimeout(closeTimer);
-  closeTimer = setTimeout(() => { tabs.classList.add("closed"); tabs.setAttribute("aria-expanded", "false"); tabs.scrollLeft = 0; }, ms);
+  closeTimer = setTimeout(() => { tabs.classList.add("closed"); tabs.setAttribute("aria-expanded", "false"); document.body.classList.remove("tabs-open"); tabs.scrollLeft = 0; }, ms);
 }
 document.addEventListener("click", () => { if (!tabs.classList.contains("closed")) closeTabs(0); });
 
@@ -390,6 +424,7 @@ const more = $("more");
 function openMore(open) {
   more.classList.toggle("closed", !open); $("moreBtn").setAttribute("aria-expanded", open);
   document.body.classList.toggle("more-open", open);
+  if (open && !tabs.classList.contains("closed")) closeTabs(0);
   clearTimeout(moreTimer);                            // folds back 6 s after use, never while the pointer is on it
   if (open) moreTimer = setTimeout(function fold() { if (more.matches(":hover")) moreTimer = setTimeout(fold, 1000); else openMore(false); }, 6000);
 }
@@ -402,7 +437,8 @@ function setVolume(v) {
 function setWait(on) { $("play").classList.toggle("wait", on); }
 function note(t) { $("note").textContent = t; $("note").hidden = !t; }
 function render() {
-  $("play").textContent = playing ? "PAUSE" : "PLAY";
+  $("play").querySelector(".lbl").textContent = playing ? "PAUSE" : "PLAY";
+  $("play").classList.toggle("on", playing); $("play").setAttribute("aria-label", playing ? "Pause" : "Play");
   $("shuf").hidden = !canShuffle(current);
   $("shuf").setAttribute("aria-pressed", shuffleOn(current));
   $("vol").value = Math.round(volume * 100);
