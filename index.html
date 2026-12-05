@@ -14,12 +14,13 @@
     background:var(--bg); color:var(--fg);
     font-family:ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     display:flex; flex-direction:column; align-items:center; justify-content:center;
-    gap:28px; padding:16px; user-select:none; -webkit-user-select:none;
+    gap:clamp(14px, 6vh, 28px); padding:clamp(8px, 3vw, 16px); user-select:none; -webkit-user-select:none;
   }
-  .tabs { display:flex; flex-wrap:wrap; justify-content:center; gap:2px; padding:6px; border-radius:999px; background:var(--track); }
+  .tabs { display:flex; flex-wrap:nowrap; gap:2px; padding:clamp(3px, 1.2vw, 6px); border-radius:999px; background:var(--track); max-width:100%; overflow-x:auto; scrollbar-width:none; }
+  .tabs::-webkit-scrollbar { display:none; }
   .tabs button {
-    font:inherit; font-weight:700; font-size:15px; color:var(--fg); opacity:.85;
-    background:none; border:0; border-radius:999px; padding:8px 15px; cursor:pointer;
+    flex:none; font:inherit; font-weight:700; font-size:clamp(12px, 3.6vw, 15px); color:var(--fg); opacity:.85;
+    background:none; border:0; border-radius:999px; padding:clamp(6px, 1.6vw, 8px) clamp(8px, 3vw, 15px); cursor:pointer;
   }
   .tabs button[aria-pressed="true"] { background:var(--fg); color:var(--sel-fg); opacity:1; }
   .tabs button:focus-visible, .ctrl:focus-visible { outline:2px solid var(--fg); outline-offset:3px; }
@@ -27,10 +28,10 @@
   @keyframes pulse { 50% { opacity:.45 } }
   .row { display:flex; align-items:center; gap:14px; }
   .ctrl { font:inherit; color:var(--fg); background:none; border:2px solid var(--fg); cursor:pointer; display:grid; place-items:center; }
-  .play { height:40px; min-width:130px; padding:0 22px; border-radius:14px; font-weight:800; font-size:19px; letter-spacing:.12em; }
-  .round { width:40px; height:40px; border-radius:50%; }
-  .round svg { width:20px; height:20px; }
-  .row { gap:12px; }
+  .play { height:clamp(34px, 10vw, 40px); min-width:clamp(96px, 30vw, 130px); padding:0 clamp(14px, 4vw, 22px); border-radius:14px; font-weight:800; font-size:clamp(15px, 4.6vw, 19px); letter-spacing:.12em; }
+  .round { width:clamp(34px, 10vw, 40px); height:clamp(34px, 10vw, 40px); border-radius:50%; }
+  .round svg { width:clamp(16px, 5vw, 20px); height:clamp(16px, 5vw, 20px); }
+  .row { gap:clamp(8px, 2.6vw, 12px); }
   .ctrl:active { transform:scale(.96); }
   .note { position:fixed; bottom:8px; font-size:12px; opacity:.5; }
 </style>
@@ -50,7 +51,6 @@ const RAIN_MP3 = "SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLjE2LjEwMAAAAAAAAAAAAAAA//
 const SOUNDS = [
   { id:"brown",   tab:"Brown",   name:"Brown noise", kind:"noise" },
   { id:"rain",    tab:"Rain",    name:"Rain",        kind:"rain" },
-  { id:"beats",   tab:"Beats",   name:"Beats",       kind:"stream", urls:["https://ice2.somafm.com/fluid-128-mp3","https://ice1.somafm.com/fluid-128-mp3","https://ice4.somafm.com/fluid-128-mp3"] },
   { id:"chill",   tab:"Chill",   name:"Chill",       kind:"stream", urls:["https://ice2.somafm.com/groovesalad-256-mp3","https://ice1.somafm.com/groovesalad-128-mp3","https://ice4.somafm.com/groovesalad-128-mp3"] },
   { id:"ambient", tab:"Ambient", name:"Ambient",     kind:"stream", urls:["https://ice2.somafm.com/dronezone-256-mp3","https://ice1.somafm.com/dronezone-128-mp3","https://ice6.somafm.com/dronezone-256-mp3"] },
 ];
