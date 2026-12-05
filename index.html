@@ -13,16 +13,16 @@
   body {
     background:var(--bg); color:var(--fg);
     font-family:ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    display:flex; flex-direction:column; align-items:center; justify-content:center;
-    gap:clamp(10px, 6vh, 28px); padding:clamp(4px, 3vmin, 16px); user-select:none; -webkit-user-select:none;
+    display:flex; flex-wrap:wrap; align-items:center; align-content:center; justify-content:center;
+    gap:clamp(8px, 4vh, 20px) clamp(8px, 2vw, 16px); padding:clamp(4px, 3vmin, 16px); user-select:none; -webkit-user-select:none;
     overflow:hidden;
   }
   body > * { flex:none; }
-  /* Short widget: everything on one line */
-  @media (min-width:640px) and (max-height:150px), (min-width:640px) and (min-aspect-ratio:5/1) {
-    body { flex-direction:row; gap:clamp(8px, 2vw, 20px); }
-  }
-  .tabs { display:flex; align-items:center; flex-wrap:nowrap; gap:2px; padding:clamp(3px, 1.2vw, 6px); border-radius:999px; background:var(--track); max-width:100%; overflow-x:auto; scrollbar-width:none; }
+  .tabs { display:flex; align-items:center; flex-wrap:nowrap; gap:2px; padding:clamp(3px, 1.2vw, 6px); border-radius:999px; background:var(--track); max-width:100%; overflow-x:auto; scrollbar-width:none;
+    transition:background .25s, padding .25s, gap .25s; }
+  .tabs.closed { background:transparent; padding:0; gap:0; }
+  .tabs button { transition:max-width .25s, padding .25s, opacity .2s; max-width:140px; overflow:hidden; white-space:nowrap; }
+  .tabs.closed button:not([aria-pressed="true"]) { max-width:0; padding-left:0; padding-right:0; opacity:0; pointer-events:none; }
   .tabs::-webkit-scrollbar { display:none; }
   .tabs button {
     flex:none; font:inherit; font-weight:700; font-size:clamp(11px, min(3.6vw, 11vh), 15px); line-height:1.25; color:var(--fg); opacity:.85;
@@ -43,7 +43,7 @@
 </style>
 </head>
 <body>
-  <div class="tabs" role="group" aria-label="Sound"></div>
+  <div class="tabs closed" role="group" aria-label="Sound"></div>
   <div class="row">
     <button class="ctrl play" id="play">PLAY</button>
     <button class="ctrl round" id="down" aria-label="Softer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 12h12"/></svg></button>
@@ -79,7 +79,11 @@ const tabs = document.querySelector(".tabs");
 SOUNDS.forEach(s => {
   const b = document.createElement("button");
   b.textContent = s.tab; b.dataset.id = s.id;
-  b.onclick = () => select(s);
+  b.onclick = e => {
+    e.stopPropagation();
+    if (tabs.classList.contains("closed")) return openTabs();
+    select(s); closeTabs(450);
+  };
   tabs.append(b);
 });
 
@@ -291,6 +295,15 @@ async function startKind(s) {
   if (s.kind === "focus") await startFocus();
   if (s.kind === "rain") { setWait(true); await startRain(); setWait(false); }
 }
+
+/* The sound choices stay folded into one pill; tap it to see all, they fold back after a choice. */
+let closeTimer;
+function openTabs() { tabs.classList.remove("closed"); tabs.setAttribute("aria-expanded", "true"); closeTabs(6000); }
+function closeTabs(ms) {
+  clearTimeout(closeTimer);
+  closeTimer = setTimeout(() => { tabs.classList.add("closed"); tabs.setAttribute("aria-expanded", "false"); tabs.scrollLeft = 0; }, ms);
+}
+document.addEventListener("click", () => { if (!tabs.classList.contains("closed")) closeTabs(0); });
 
 /* ---------- controls ---------- */
 async function toggle() {
