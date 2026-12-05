@@ -278,11 +278,13 @@ function fadeTo(el, to, secs, done) {
 }
 const plOn = () => playing && current.kind === "playlist" && PL.tags === current.tags;
 const plLevel = () => volume * current.level;
-function playNext(first, xf = XF) {
+function playNext(first, xf = XF, at = 0) {
   const t = PL.list[PL.i++ % PL.list.length];
   const prev = PL.els[PL.cur]; PL.cur ^= 1; const el = PL.els[PL.cur];
   clearInterval(el._f); el._x = false; el.volume = 0;
-  if (el.getAttribute("src") !== t.url) el.src = t.url; else el.currentTime = 0;
+  if (el.getAttribute("src") !== t.url) el.src = t.url;
+  if (at > 0 && el.readyState < 1) el.addEventListener("loadedmetadata", () => { el.currentTime = at; }, { once:true });
+  else el.currentTime = at;
   el.play().catch(() => {});
   fadeTo(el, plLevel(), first ? FADE : xf);
   if (!first) fadeTo(prev, 0, xf, () => { if (PL.els[PL.cur] !== prev) prev.pause(); });
@@ -296,6 +298,10 @@ PL.els.forEach(el => {
     setTimeout(() => { if (idle.paused && nxt && idle.getAttribute("src") !== nxt.url) { idle.src = nxt.url; idle.load(); } }, (XF + 2) * 1000);
   });
   el.addEventListener("timeupdate", () => {
+    if (el === PL.els[PL.cur] && plOn() && Date.now() - (el._saved || 0) > 2000) {   // remember song and spot
+      el._saved = Date.now();
+      store.set("pos-" + PL.tags, JSON.stringify({ url:el.getAttribute("src"), t:el.currentTime }));
+    }
     if (el !== PL.els[PL.cur] || el._x || !plOn() || !el.duration) return;
     if (el.duration - el.currentTime <= XF) { el._x = true; playNext(); }
   });
@@ -312,8 +318,15 @@ async function startPlaylist(s) {
   if (!(playing && current === s)) return;
   if (!PL.list.length) { setWait(false); note(s.tab + " is not reachable right now"); return; }
   const el = PL.els[PL.cur];
-  if (el.getAttribute("src") && !el.ended) { el.play().catch(() => {}); fadeTo(el, plLevel(), FADE); setWait(false); }
-  else playNext(true);
+  if (el.getAttribute("src") && !el.ended) { el.play().catch(() => {}); fadeTo(el, plLevel(), FADE); setWait(false); return; }
+  let pos = null; try { pos = JSON.parse(store.get("pos-" + s.tags, "null")); } catch {}
+  if (pos && pos.url) {                              // the widget was reloaded: continue the same song
+    let i = PL.list.findIndex(t => t.url === pos.url);
+    if (i < 0) { PL.list.unshift({ url:pos.url }); i = 0; }
+    PL.i = i;
+    return playNext(true, XF, Math.max(0, pos.t - 2));
+  }
+  playNext(true);
 }
 function stopPlaylist() {
   PL.els.forEach(el => fadeTo(el, 0, FADE, () => { if (!plOn()) el.pause(); }));
@@ -334,6 +347,7 @@ document.addEventListener("click", () => { if (!tabs.classList.contains("closed"
 
 async function toggle() {
   playing = !playing; render(); media();
+  store.set("playing", playing ? "1" : "0");          // remembered for when the widget comes back
   if (playing) await startKind(current); else { stopKind(current); setWait(false); }
 }
 async function select(s) {
@@ -403,7 +417,7 @@ function media() {
   navigator.mediaSession.playbackState = playing ? "playing" : "paused";
 }
 
-$("play").onclick = toggle;
+$("play").onclick = () => { setWait(false); toggle(); };
 $("down").onclick = () => setVolume(-0.1);
 $("up").onclick = () => setVolume(0.1);
 document.addEventListener("keydown", e => {
@@ -411,6 +425,21 @@ document.addEventListener("keydown", e => {
   if (e.key === "ArrowRight" || e.key === "ArrowLeft") step(e.key === "ArrowRight" ? 1 : -1);
 });
 render();
+
+/* Coming back (Notion re-creates the widget when you switch tab or page): if it was playing,
+   continue; if it was paused, stay paused. When the browser does not allow sound to start by
+   itself, PLAY pulses and one tap continues where it stopped. */
+if (store.get("playing", "0") === "1") {
+  toggle();
+  setTimeout(() => {
+    const live = current.kind === "playlist" ? !PL.els[PL.cur].paused : ctx && ctx.state === "running";
+    if (playing && !live) {
+      playing = false; render(); media(); stopKind(current);
+      store.set("playing", "1");                      // still "was playing": try again next time
+      setWait(true);
+    }
+  }, 2000);
+}
 </script>
 </body>
 </html>
