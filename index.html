@@ -51,10 +51,10 @@ const RAIN_MP3 = "SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLjE2LjEwMAAAAAAAAAAAAAAA//
 const SOUNDS = [
   { id:"brown",   tab:"Brown",   name:"Brown noise", kind:"noise" },
   { id:"rain",    tab:"Rain",    name:"Rain",        kind:"rain" },
-  { id:"chill",   tab:"Chill",   name:"Chill",       kind:"stream", urls:["https://ice2.somafm.com/groovesalad-256-mp3","https://ice1.somafm.com/groovesalad-128-mp3","https://ice4.somafm.com/groovesalad-128-mp3"] },
+  { id:"lofi",    tab:"Lofi",    name:"Lofi",        kind:"playlist" },
   { id:"ambient", tab:"Ambient", name:"Ambient",     kind:"stream", urls:["https://ice2.somafm.com/dronezone-256-mp3","https://ice1.somafm.com/dronezone-128-mp3","https://ice6.somafm.com/dronezone-256-mp3"] },
 ];
-const LEVEL = { noise:1.6, rain:1.0, stream:0.45 };  // makes all sounds about equally loud
+const LEVEL = { noise:1.6, rain:1.0, stream:0.45, playlist:0.5 };  // makes all sounds about equally loud
 const FADE = 1.2;                                      // seconds, on play, pause and switch
 
 const params = new URLSearchParams(location.search);
@@ -170,6 +170,65 @@ audioEl.addEventListener("error", reconnect);
 audioEl.addEventListener("ended", reconnect);
 audioEl.addEventListener("stalled", () => { clearTimeout(retryTimer); retryTimer = setTimeout(reconnect, 6000); });
 
+/* Lofi: instrumental tracks from Jamendo's free music library, with no ads. The list is
+   fetched again every day, so new uploads come in by themselves. Tracks blend into each other. */
+const JAMENDO_ID = "66362c10";
+const XF = 5;                                          // seconds of crossfade between tracks
+const PL = { list:[], i:0, els:[new Audio(), new Audio()], cur:0 };
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+async function loadList() {
+  const day = new Date().toISOString().slice(0, 10);
+  try { const c = JSON.parse(store.get("lofi", "null")); if (c && c.day === day && c.list.length) return shuffle(c.list); } catch {}
+  const base = `https://api.jamendo.com/v3.0/tracks/?client_id=${JAMENDO_ID}&format=json&limit=200&tags=lofi&vocalinstrumental=instrumental&audioformat=mp32&include=musicinfo&order=`;
+  const lists = await Promise.all(["popularity_total", "popularity_month", "popularity_week"].map(o =>
+    fetch(base + o).then(r => r.json()).then(j => j.results || []).catch(() => [])));
+  const seen = new Set(), list = [];
+  lists.flat().forEach(t => {
+    const instrumental = !t.musicinfo || t.musicinfo.vocalinstrumental === "instrumental";
+    if (t.audio && instrumental && t.duration > 90 && !seen.has(t.id)) { seen.add(t.id); list.push({ url:t.audio, d:t.duration }); }
+  });
+  if (list.length) store.set("lofi", JSON.stringify({ day, list }));
+  return shuffle(list);
+}
+function fadeTo(el, to, secs, done) {
+  clearInterval(el._f);
+  const from = el.volume, steps = Math.max(1, Math.round(secs * 20)); let i = 0;
+  el._f = setInterval(() => {
+    i++; el.volume = Math.max(0, Math.min(1, from + (to - from) * i / steps));
+    if (i >= steps) { clearInterval(el._f); done && done(); }
+  }, secs * 1000 / steps);
+}
+const plOn = () => playing && current.kind === "playlist";
+function playNext(first) {
+  const t = PL.list[PL.i++ % PL.list.length];
+  const prev = PL.els[PL.cur]; PL.cur ^= 1; const el = PL.els[PL.cur];
+  el._x = false; el.volume = 0; el.src = t.url; el.play().catch(() => {});
+  fadeTo(el, volume * LEVEL.playlist, first ? FADE : XF);
+  if (!first) fadeTo(prev, 0, XF, () => { if (PL.els[PL.cur] !== prev) prev.pause(); });
+}
+PL.els.forEach(el => {
+  el.preload = "auto";
+  el.addEventListener("playing", () => { if (el === PL.els[PL.cur]) { setWait(false); note(""); } });
+  el.addEventListener("timeupdate", () => {
+    if (el !== PL.els[PL.cur] || el._x || !plOn() || !el.duration) return;
+    if (el.duration - el.currentTime <= XF) { el._x = true; playNext(); }
+  });
+  el.addEventListener("ended", () => { if (el === PL.els[PL.cur] && !el._x && plOn()) { el._x = true; playNext(true); } });
+  el.addEventListener("error", () => { if (el === PL.els[PL.cur] && plOn()) setTimeout(() => plOn() && playNext(true), 800); });
+});
+async function startPlaylist() {
+  setWait(true);
+  if (!PL.list.length) PL.list = await loadList().catch(() => []);
+  if (!PL.list.length) { setWait(false); note("Lofi is not reachable right now"); return; }
+  if (!plOn()) return;
+  const el = PL.els[PL.cur];
+  if (el.src && !el.ended) { el.play().catch(() => {}); fadeTo(el, volume * LEVEL.playlist, FADE); setWait(false); }
+  else playNext(true);
+}
+function stopPlaylist() {
+  PL.els.forEach(el => fadeTo(el, 0, FADE, () => { if (!plOn()) el.pause(); }));
+}
+
 function ramp(param, to) {
   const t = ctx.currentTime;
   param.cancelScheduledValues(t); param.setValueAtTime(param.value, t);
@@ -188,10 +247,12 @@ function fadeEl(to, done) {
 function stopKind(s) {
   if (s.kind === "noise" && noiseOut) ramp(noiseOut.gain, 0);
   if (s.kind === "rain" && rainOut) { ramp(rainOut.gain, 0); setTimeout(() => { if (!(playing && current.kind === "rain")) stopRain(); }, FADE * 1000); }
+  if (s.kind === "playlist") stopPlaylist();
   if (s.kind === "stream") { clearTimeout(retryTimer); fadeEl(0, () => { if (!(playing && current.kind === "stream")) { audioEl.pause(); audioEl.removeAttribute("src"); audioEl.load(); } }); }
 }
 async function startKind(s) {
   if (s.kind === "stream") { streamTry = 0; return startStream(s); }
+  if (s.kind === "playlist") return startPlaylist();
   await ensureCtx();
   if (s.kind === "noise") await startNoise();
   if (s.kind === "rain") { setWait(true); await startRain(); setWait(false); }
@@ -214,6 +275,7 @@ function setVolume(d) {
   store.set("volume", volume);
   if (master) ramp(master.gain, volume);
   if (playing && current.kind === "stream") { clearInterval(fadeTimer); audioEl.volume = volume * LEVEL.stream; }
+  if (plOn()) { const el = PL.els[PL.cur]; clearInterval(el._f); el.volume = volume * LEVEL.playlist; }
 }
 function setWait(on) { $("play").classList.toggle("wait", on); }
 function note(t) { $("note").textContent = t; $("note").hidden = !t; }
