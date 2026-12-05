@@ -390,7 +390,8 @@ const more = $("more");
 function openMore(open) {
   more.classList.toggle("closed", !open); $("moreBtn").setAttribute("aria-expanded", open);
   document.body.classList.toggle("more-open", open);
-  clearTimeout(moreTimer); if (open) moreTimer = setTimeout(() => openMore(false), 6000);
+  clearTimeout(moreTimer);                            // folds back 6 s after use, never while the pointer is on it
+  if (open) moreTimer = setTimeout(function fold() { if (more.matches(":hover")) moreTimer = setTimeout(fold, 1000); else openMore(false); }, 6000);
 }
 function setVolume(v) {
   volume = Math.round(Math.min(1, Math.max(0.05, v)) * 100) / 100;
@@ -442,7 +443,6 @@ $("moreBtn").onclick = e => { e.stopPropagation(); openMore(more.classList.conta
 $("shuf").onclick = e => { e.stopPropagation(); toggleShuffle(); openMore(true); };
 $("vol").oninput = e => { setVolume(e.target.value / 100); openMore(true); };
 more.addEventListener("click", e => e.stopPropagation());
-more.addEventListener("pointerenter", () => clearTimeout(moreTimer));   // stays open while the pointer is on it
 more.addEventListener("pointerleave", () => { if (!more.classList.contains("closed")) openMore(true); });
 document.addEventListener("click", () => { if (!more.classList.contains("closed")) openMore(false); });
 document.addEventListener("keydown", e => {
