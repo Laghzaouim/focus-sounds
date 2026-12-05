@@ -9,15 +9,25 @@
   :root { --bg:#191919; --fg:#fff; --track:rgba(255,255,255,.14); --sel-fg:#191919; }
   :root[data-theme="light"] { --bg:#fff; --fg:#191919; --track:rgba(0,0,0,.07); --sel-fg:#fff; }
   * { box-sizing:border-box; margin:0; }
+  [hidden] { display:none !important; }
   html, body { height:100%; }
   body {
     background:var(--bg); color:var(--fg);
     font-family:ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    display:flex; flex-wrap:wrap; align-items:center; align-content:center; justify-content:center;
-    gap:clamp(8px, 4vh, 20px) clamp(8px, 2vw, 16px); padding:clamp(4px, 3vmin, 16px); user-select:none; -webkit-user-select:none;
+    display:grid; grid-template-columns:minmax(0, 1fr) auto minmax(0, 1fr); align-items:center; align-content:center;
+    column-gap:clamp(8px, 2.4vw, 16px); padding:clamp(4px, 3vmin, 16px); user-select:none; -webkit-user-select:none;
     overflow:hidden;
   }
-  body > * { flex:none; }
+  /* left: sound choice · middle: PLAY · right: shuffle and volume. Both sides fold open the same way. */
+  .tabs { justify-self:end; }
+  .more { justify-self:start; display:flex; align-items:center; gap:clamp(6px, 1.6vw, 10px); max-width:100%; }
+  .opts { display:flex; align-items:center; gap:clamp(6px, 1.6vw, 10px); overflow:hidden; max-width:260px; opacity:1; flex:1 1 auto; min-width:0;
+    transition:max-width .25s, opacity .2s; }
+  .more.closed .opts { max-width:0; opacity:0; pointer-events:none; }
+  #shuf[aria-pressed="true"], #moreBtn[aria-expanded="true"] { background:var(--fg); color:var(--sel-fg); }
+  #vol { flex:0 1 auto; width:clamp(90px, 16vw, 130px); min-width:56px; accent-color:var(--fg); cursor:pointer; }
+  /* small widget: while the right side is open, PLAY moves over a little to make room for the slider */
+  @media (max-width:560px) { body.more-open { grid-template-columns:auto auto minmax(0, 1fr); justify-content:center; } }
   .tabs { display:flex; align-items:center; flex-wrap:nowrap; gap:2px; padding:clamp(3px, 1.2vw, 6px); border-radius:999px; background:var(--track); max-width:100%; overflow-x:auto; scrollbar-width:none;
     transition:background .25s, padding .25s, gap .25s; }
   .tabs.closed { background:transparent; padding:0; gap:0; }
@@ -44,10 +54,13 @@
 </head>
 <body>
   <div class="tabs closed" role="group" aria-label="Sound"></div>
-  <div class="row">
-    <button class="ctrl play" id="play">PLAY</button>
-    <button class="ctrl round" id="down" aria-label="Softer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 12h12"/></svg></button>
-    <button class="ctrl round" id="up" aria-label="Louder"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 12h12M12 6v12"/></svg></button>
+  <button class="ctrl play" id="play">PLAY</button>
+  <div class="more closed" id="more">
+    <button class="ctrl round" id="moreBtn" aria-label="Shuffle and volume" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
+    <div class="opts">
+      <button class="ctrl round" id="shuf" aria-label="Shuffle" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h4v4M4 20 20 4M20 16v4h-4M14 14l6 6M4 4l5 5"/></svg></button>
+      <input type="range" id="vol" min="5" max="100" step="1" aria-label="Volume">
+    </div>
   </div>
   <p class="note" id="note" hidden></p>
 
@@ -56,11 +69,14 @@
    variation inside the current sound. Everything is free and has no ads. */
 const SOUNDS = [
   { id:"brown",    tab:"Brown",    kind:"noise",    level:1.6,  variants:[["Deep",400],["Normal",900],["Soft",2200]], start:1 },
-  { id:"focus",    tab:"Focus",    kind:"focus",    level:2.1,  variants:[["Slower",12],["Normal",16],["Faster",20]], start:1 },
-  { id:"binaural", tab:"Binaural", kind:"binaural", level:1.5,  variants:[["Pad"],["Brown noise"],["Rain"]], start:0 },
+  // Mixes hosted with the player in sounds/music as numbered pieces: [mix, loudness in LUFS, pieces].
+  // Continuous mixes are cut in ~10-minute parts that play in order and join without a gap (never shuffled).
+  { id:"focus",    tab:"Focus",    kind:"playlist", level:1,    continuous:true, mixes:[["focus-alpha-waves", -14.9, 6], ["focus-greenred", -19.7, 9], ["focus-quiet-quest", -14.3, 8]] },
+  { id:"binaural", tab:"Binaural", kind:"playlist", level:1,    continuous:true, mixes:[["binaural-exam-study", -14.5, 8], ["binaural-intense-study", -15.3, 7]] },
   { id:"rain",     tab:"Rain",     kind:"rain",     level:1.0,  variants:[["Light","sounds/rain-light.mp3"],["Steady","sounds/rain-steady.mp3"],["On a tent","sounds/rain-tent.mp3"]], start:0 },
   { id:"ambient",  tab:"Ambient",  kind:"playlist", level:0.5,  tags:"ambient" },
-  { id:"lofi",     tab:"Lofi",     kind:"playlist", level:0.5,  tags:"lofi" },
+  // Lofi mixes are cut into their songs: shuffled by default.
+  { id:"lofi",     tab:"Lofi",     kind:"playlist", level:1,    mixes:[["lofi-1am-study-session", -11.7, 23], ["lofi-best-of-2021", -14.7, 27], ["lofi-chill-study-beats-2", -12.6, 35]] },
 ];
 const FADE = 1.2;                                     // seconds, on play, pause and switch
 
@@ -180,53 +196,15 @@ async function buildNoise(s) {
   const lp = await brownChain(s.variants[vIdx[s.id]][1]);
   lp.connect(fader(s.id)); gen[s.id] = { lp };
 }
-/* Focus: brown noise that pulses gently (beta rate, Woods et al. 2024) with a soft matching
-   binaural beat underneath. Variations: 12, 16 or 20 pulses a second. */
-async function buildFocus(s) {
-  const rate = s.variants[vIdx[s.id]][1];
-  const pulse = ctx.createGain(); pulse.gain.value = 0.75;
-  const lfo = ctx.createOscillator(); lfo.frequency.value = rate;
-  const depth = ctx.createGain(); depth.gain.value = 0.25;
-  lfo.connect(depth).connect(pulse.gain); lfo.start();
-  (await brownChain(900)).connect(pulse).connect(fader(s.id));
-  const merge = ctx.createChannelMerger(2), tone = ctx.createGain(); tone.gain.value = 0.012;
-  const oscs = [250, 250 + rate].map((f, ch) => { const o = ctx.createOscillator(); o.frequency.value = f; o.connect(merge, 0, ch); o.start(); return o; });
-  merge.connect(tone).connect(fader(s.id));
-  gen[s.id] = { lfo, right:oscs[1] };
-}
-/* Binaural: a 40 Hz (gamma) beat, 340 Hz left and 380 Hz right as in the studies, over a
-   background: a soft pad, brown noise or rain. Needs headphones. */
-async function buildBinaural(s) {
-  const f = fader(s.id);
-  const merge = ctx.createChannelMerger(2), tone = ctx.createGain(); tone.gain.value = 0.06;
-  [340, 380].forEach((hz, ch) => { const o = ctx.createOscillator(); o.frequency.value = hz; o.connect(merge, 0, ch); o.start(); });
-  merge.connect(tone).connect(f);
-  const beds = [ctx.createGain(), ctx.createGain(), null];
-  const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 650; lp.Q.value = 0.3;
-  const sweep = ctx.createOscillator(), amt = ctx.createGain();
-  sweep.frequency.value = 0.04; amt.gain.value = 250; sweep.connect(amt).connect(lp.frequency); sweep.start();
-  [110, 164.8, 220, 277.2].forEach(hz => [-4, 4].forEach(c => { const o = ctx.createOscillator(); o.type = "sawtooth"; o.frequency.value = hz; o.detune.value = c; o.connect(lp); o.start(); }));
-  lp.connect(beds[0]); beds[0].connect(f);
-  (await brownChain(700)).connect(beds[1]); beds[1].connect(f);
-  const rain = looper("sounds/rain-light.mp3", f);
-  beds.forEach(b => b && (b.gain.value = 0));
-  gen[s.id] = { beds, rain, levels:[0.012, 0.8, 0.9] };
-}
 async function buildRain(s) {
   gen[s.id] = { loops: s.variants.map(v => looper(v[1], fader(s.id))) };
 }
-const builders = { noise:buildNoise, focus:buildFocus, binaural:buildBinaural, rain:buildRain };
+const builders = { noise:buildNoise, rain:buildRain };
 
 /* Apply the chosen variation; also used to start and stop the parts that run in the background. */
 async function applyVariant(s, active) {
   const g = gen[s.id], v = vIdx[s.id];
   if (s.kind === "noise") glide(g.lp.frequency, s.variants[v][1]);
-  if (s.kind === "focus") { glide(g.lfo.frequency, s.variants[v][1]); glide(g.right.frequency, 250 + s.variants[v][1]); }
-  if (s.kind === "binaural") {
-    g.beds.forEach((b, i) => b && ramp(b.gain, active && i === v ? g.levels[i] : 0));
-    if (active && v === 2) { await g.rain.start(); ramp(g.rain.gain.gain, g.levels[2]); }
-    else { ramp(g.rain.gain.gain, 0); setTimeout(() => { if (!(playing && current === s && vIdx[s.id] === 2)) g.rain.stop(); }, FADE * 1000); }
-  }
   if (s.kind === "rain" && active) g.loops.forEach(l => l.load());
   if (s.kind === "rain") for (const [i, l] of g.loops.entries()) {
     if (active && i === v) { await l.start(); ramp(l.gain.gain, 1); }
@@ -253,10 +231,18 @@ function stopGen(s) {
 const JAMENDO_ID = "66362c10";
 const XF = 5;                                         // seconds of crossfade between songs
 const PL = { tags:null, list:[], i:0, els:[new Audio(), new Audio()], cur:0 };
+const plKey = s => s.tags || s.id;
+const TARGET_LUFS = -20;                              // every mix is levelled to this loudness
 function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
-async function loadList(tags) {
+const canShuffle = s => s.kind === "playlist" && !s.continuous;
+const shuffleOn = s => canShuffle(s) && store.get("shuf-" + s.id, "1") === "1";      // songs: shuffled by default
+const arrange = s => shuffleOn(s) ? shuffle(PL.base.slice()) : PL.base.slice();
+async function loadList(s) {                          // the list in its original order
+  if (s.mixes) return s.mixes.flatMap(([mix, lufs, n]) => Array.from({ length:n }, (_, k) =>
+    ({ url:`sounds/music/${mix}-${String(k + 1).padStart(2, "0")}.webm`, gain:Math.pow(10, (TARGET_LUFS - lufs) / 20), mix })));
+  const tags = s.tags;
   const day = new Date().toISOString().slice(0, 10), key = "pl-" + tags;
-  try { const c = JSON.parse(store.get(key, "null")); if (c && c.day === day && c.list.length) return shuffle(c.list); } catch {}
+  try { const c = JSON.parse(store.get(key, "null")); if (c && c.day === day && c.list.length) return c.list; } catch {}
   const base = `https://api.jamendo.com/v3.0/tracks/?client_id=${JAMENDO_ID}&format=json&limit=200&tags=${tags}&vocalinstrumental=instrumental&audioformat=mp32&include=musicinfo&order=`;
   const lists = await Promise.all(["popularity_total", "popularity_month", "popularity_week"].map(o =>
     fetch(base + o).then(r => r.json()).then(j => j.results || []).catch(() => [])));
@@ -266,8 +252,10 @@ async function loadList(tags) {
     if (t.audio && instrumental && t.duration > 90 && !seen.has(t.id)) { seen.add(t.id); list.push({ url:t.audio, d:t.duration }); }
   });
   if (list.length) store.set(key, JSON.stringify({ day, list }));
-  return shuffle(list);
+  return list;
 }
+/* How two pieces join: parts of one continuous mix follow each other without a gap; songs blend briefly. */
+const joinTime = (a, b) => current.continuous ? (a && b && a.mix === b.mix ? 0.1 : 4) : 2.5;
 function fadeTo(el, to, secs, done) {
   clearInterval(el._f);
   const from = el.volume, steps = Math.max(1, Math.round(secs * 20)); let i = 0;
@@ -276,17 +264,20 @@ function fadeTo(el, to, secs, done) {
     if (i >= steps) { clearInterval(el._f); done && done(); }
   }, secs * 1000 / steps);
 }
-const plOn = () => playing && current.kind === "playlist" && PL.tags === current.tags;
-const plLevel = () => volume * current.level;
-function playNext(first, xf = XF, at = 0) {
+const plOn = () => playing && current.kind === "playlist" && PL.tags === plKey(current);
+const plLevel = el => Math.min(1, volume * current.level * ((el && el._gain) || 1));
+function playNext(first, xf, at = 0) {
   const t = PL.list[PL.i++ % PL.list.length];
+  if (xf == null) xf = joinTime(PL.track, t);
+  PL.track = t;
   const prev = PL.els[PL.cur]; PL.cur ^= 1; const el = PL.els[PL.cur];
-  clearInterval(el._f); el._x = false; el.volume = 0;
+  clearInterval(el._f); clearTimeout(el._t); el._t = null; el._x = false; el.volume = 0;
+  el._gain = t.gain || 1;
   if (el.getAttribute("src") !== t.url) el.src = t.url;
   if (at > 0 && el.readyState < 1) el.addEventListener("loadedmetadata", () => { el.currentTime = at; }, { once:true });
   else el.currentTime = at;
   el.play().catch(() => {});
-  fadeTo(el, plLevel(), first ? FADE : xf);
+  fadeTo(el, plLevel(el), first ? FADE : xf);
   if (!first) fadeTo(prev, 0, xf, () => { if (PL.els[PL.cur] !== prev) prev.pause(); });
 }
 PL.els.forEach(el => {
@@ -303,33 +294,44 @@ PL.els.forEach(el => {
       store.set("pos-" + PL.tags, JSON.stringify({ url:el.getAttribute("src"), t:el.currentTime }));
     }
     if (el !== PL.els[PL.cur] || el._x || !plOn() || !el.duration) return;
-    if (el.duration - el.currentTime <= XF) { el._x = true; playNext(); }
+    const left = el.duration - el.currentTime, x = joinTime(PL.track, PL.list[PL.i % PL.list.length]);
+    if (left <= Math.max(x, 1)) {                     // start the next piece exactly x seconds before the end
+      el._x = true;
+      el._t = setTimeout(() => { el._t = null; if (plOn() && PL.els[PL.cur] === el) playNext(false, x); }, Math.max(0, (left - x) * 1000));
+    }
   });
-  el.addEventListener("ended", () => { if (el === PL.els[PL.cur] && !el._x && plOn()) { el._x = true; playNext(true); } });
+  el.addEventListener("ended", () => {                // a late timer (background tab) must not leave a gap
+    if (el !== PL.els[PL.cur] || !plOn()) return;
+    if (el._t) { clearTimeout(el._t); el._t = null; playNext(false, 0.05); }
+    else if (!el._x) { el._x = true; playNext(true); }
+  });
   el.addEventListener("error", () => { if (el === PL.els[PL.cur] && plOn()) setTimeout(() => plOn() && playNext(true), 800); });
 });
 async function startPlaylist(s) {
   setWait(true);
-  if (PL.tags !== s.tags) {
+  if (PL.tags !== plKey(s)) {
     PL.els.forEach(el => { clearInterval(el._f); el.pause(); el.removeAttribute("src"); el.load(); });
-    PL.tags = s.tags; PL.list = []; PL.i = 0;
+    PL.tags = plKey(s); PL.list = []; PL.i = 0; PL.track = null;
   }
-  if (!PL.list.length) PL.list = await loadList(s.tags).catch(() => []);
+  if (!PL.list.length) { PL.base = await loadList(s).catch(() => []); PL.list = arrange(s); }
   if (!(playing && current === s)) return;
   if (!PL.list.length) { setWait(false); note(s.tab + " is not reachable right now"); return; }
   const el = PL.els[PL.cur];
-  if (el.getAttribute("src") && !el.ended) { el.play().catch(() => {}); fadeTo(el, plLevel(), FADE); setWait(false); return; }
-  let pos = null; try { pos = JSON.parse(store.get("pos-" + s.tags, "null")); } catch {}
+  if (el.getAttribute("src") && !el.ended) {        // paused before: continue, and let the next join happen again
+    clearTimeout(el._t); el._t = null; el._x = false;
+    el.play().catch(() => {}); fadeTo(el, plLevel(el), FADE); setWait(false); return;
+  }
+  let pos = null; try { pos = JSON.parse(store.get("pos-" + plKey(s), "null")); } catch {}
   if (pos && pos.url) {                              // the widget was reloaded: continue the same song
     let i = PL.list.findIndex(t => t.url === pos.url);
-    if (i < 0) { PL.list.unshift({ url:pos.url }); i = 0; }
+    if (i < 0) { if (s.mixes) i = 0, pos.t = 0; else { PL.list.unshift({ url:pos.url }); i = 0; } }
     PL.i = i;
     return playNext(true, XF, Math.max(0, pos.t - 2));
   }
   playNext(true);
 }
 function stopPlaylist() {
-  PL.els.forEach(el => fadeTo(el, 0, FADE, () => { if (!plOn()) el.pause(); }));
+  PL.els.forEach(el => { clearTimeout(el._t); el._t = null; fadeTo(el, 0, FADE, () => { if (!plOn()) el.pause(); }); });
 }
 
 /* ---------- start, stop, switch ---------- */
@@ -375,16 +377,34 @@ function flash(text) {                                // the pill shows what cha
   b.textContent = text; clearTimeout(flashTimer);
   flashTimer = setTimeout(() => { b.textContent = current.tab; }, 2000);
 }
-function setVolume(d) {
-  volume = Math.round(Math.min(1, Math.max(0.05, volume + d)) * 100) / 100;
+function toggleShuffle() {
+  const s = current; if (!canShuffle(s)) return;
+  store.set("shuf-" + s.id, shuffleOn(s) ? "0" : "1"); render();
+  if (PL.tags !== plKey(s) || !PL.base) return;
+  const now = PL.track, rest = PL.base.filter(t => t !== now);
+  if (shuffleOn(s)) { PL.list = now ? [now, ...shuffle(rest)] : shuffle(rest); PL.i = now ? 1 : 0; }
+  else { PL.list = PL.base.slice(); PL.i = now ? PL.base.indexOf(now) + 1 : 0; }
+}
+let moreTimer;
+const more = $("more");
+function openMore(open) {
+  more.classList.toggle("closed", !open); $("moreBtn").setAttribute("aria-expanded", open);
+  document.body.classList.toggle("more-open", open);
+  clearTimeout(moreTimer); if (open) moreTimer = setTimeout(() => openMore(false), 6000);
+}
+function setVolume(v) {
+  volume = Math.round(Math.min(1, Math.max(0.05, v)) * 100) / 100;
   store.set("volume", volume);
   if (master) ramp(master.gain, volume);
-  if (plOn()) { const el = PL.els[PL.cur]; clearInterval(el._f); el.volume = plLevel(); }
+  if (plOn()) { const el = PL.els[PL.cur]; clearInterval(el._f); el.volume = plLevel(el); }
 }
 function setWait(on) { $("play").classList.toggle("wait", on); }
 function note(t) { $("note").textContent = t; $("note").hidden = !t; }
 function render() {
   $("play").textContent = playing ? "PAUSE" : "PLAY";
+  $("shuf").hidden = !canShuffle(current);
+  $("shuf").setAttribute("aria-pressed", shuffleOn(current));
+  $("vol").value = Math.round(volume * 100);
   tabs.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.id === current.id));
 }
 
@@ -418,8 +438,11 @@ function media() {
 }
 
 $("play").onclick = () => { setWait(false); toggle(); };
-$("down").onclick = () => setVolume(-0.1);
-$("up").onclick = () => setVolume(0.1);
+$("moreBtn").onclick = e => { e.stopPropagation(); openMore(more.classList.contains("closed")); };
+$("shuf").onclick = e => { e.stopPropagation(); toggleShuffle(); openMore(true); };
+$("vol").oninput = e => { setVolume(e.target.value / 100); openMore(true); };
+more.addEventListener("click", e => e.stopPropagation());
+document.addEventListener("click", () => { if (!more.classList.contains("closed")) openMore(false); });
 document.addEventListener("keydown", e => {
   if (e.code === "Space" && e.target === document.body) { e.preventDefault(); toggle(); }
   if (e.key === "ArrowRight" || e.key === "ArrowLeft") step(e.key === "ArrowRight" ? 1 : -1);
