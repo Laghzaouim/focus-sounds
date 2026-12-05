@@ -427,19 +427,23 @@ document.addEventListener("keydown", e => {
 render();
 
 /* Coming back (Notion re-creates the widget when you switch tab or page): if it was playing,
-   continue; if it was paused, stay paused. When the browser does not allow sound to start by
-   itself, PLAY pulses and one tap continues where it stopped. */
-if (store.get("playing", "0") === "1") {
-  toggle();
-  setTimeout(() => {
-    const live = current.kind === "playlist" ? !PL.els[PL.cur].paused : ctx && ctx.state === "running";
-    if (playing && !live) {
-      playing = false; render(); media(); stopKind(current);
-      store.set("playing", "1");                      // still "was playing": try again next time
-      setWait(true);
-    }
-  }, 2000);
-}
+   continue; if it was paused, stay paused. Chrome only lets a new embed start sound when it allows
+   autoplay; we check that first. If not, PLAY pulses and a tap anywhere on the widget continues. */
+if (store.get("playing", "0") === "1") (async () => {
+  if (!ctx) {                                         // create without waiting: a blocked resume never finishes
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    master = ctx.createGain(); master.gain.value = volume; master.connect(ctx.destination);
+  }
+  const allowed = await Promise.race([ctx.resume().then(() => ctx.state === "running"), new Promise(r => setTimeout(() => r(false), 400))]);
+  if (allowed) return toggle();
+  setWait(true);
+  const go = e => {
+    document.removeEventListener("pointerdown", go, true);
+    if (playing || e.target.closest("#play")) return;   // PLAY itself already starts it
+    setWait(false); toggle();
+  };
+  document.addEventListener("pointerdown", go, true);
+})();
 </script>
 </body>
 </html>
