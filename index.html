@@ -39,8 +39,6 @@
   .round svg { width:clamp(14px, min(5vw, 15vh), 20px); height:clamp(14px, min(5vw, 15vh), 20px); }
   .row { gap:clamp(8px, 2.6vw, 12px); }
   .ctrl:active { transform:scale(.96); }
-  body.mini { flex-wrap:nowrap; }
-  body.mini #pop { display:none; }
   .note { position:fixed; bottom:8px; font-size:12px; opacity:.5; }
 </style>
 </head>
@@ -50,7 +48,6 @@
     <button class="ctrl play" id="play">PLAY</button>
     <button class="ctrl round" id="down" aria-label="Softer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 12h12"/></svg></button>
     <button class="ctrl round" id="up" aria-label="Louder"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 12h12M12 6v12"/></svg></button>
-    <button class="ctrl round" id="pop" aria-label="Open the mini player"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10 6H6v12h12v-4M14 4h6v6M20 4l-9 9"/></svg></button>
   </div>
   <p class="note" id="note" hidden></p>
 
@@ -87,7 +84,7 @@ SOUNDS.forEach(s => {
   b.onclick = e => {
     e.stopPropagation();
     if (tabs.classList.contains("closed")) return openTabs();
-    do_("select", s.id); closeTabs(450);
+    select(s); closeTabs(450);
   };
   tabs.append(b);
 });
@@ -336,7 +333,6 @@ function closeTabs(ms) {
 document.addEventListener("click", () => { if (!tabs.classList.contains("closed")) closeTabs(0); });
 
 async function toggle() {
-  if (MINI) setWait(false);
   playing = !playing; render(); media();
   if (playing) await startKind(current); else { stopKind(current); setWait(false); }
 }
@@ -373,8 +369,8 @@ function setVolume(d) {
 }
 function setWait(on) { $("play").classList.toggle("wait", on); }
 function note(t) { $("note").textContent = t; $("note").hidden = !t; }
-var render = function () {
-  $("play").textContent = (remoteMode ? remotePlaying : playing) ? "PAUSE" : "PLAY";
+function render() {
+  $("play").textContent = playing ? "PAUSE" : "PLAY";
   tabs.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.id === current.id));
 }
 
@@ -407,111 +403,13 @@ function media() {
   navigator.mediaSession.playbackState = playing ? "playing" : "paused";
 }
 
-$("play").onclick = () => do_("toggle");
-$("down").onclick = () => do_("volume", -0.1);
-$("up").onclick = () => do_("volume", 0.1);
-$("pop").onclick = popOut;
+$("play").onclick = toggle;
+$("down").onclick = () => setVolume(-0.1);
+$("up").onclick = () => setVolume(0.1);
 document.addEventListener("keydown", e => {
-  if (e.code === "Space" && e.target === document.body) { e.preventDefault(); do_("toggle"); }
-  if (e.key === "ArrowRight" || e.key === "ArrowLeft") do_("step", e.key === "ArrowRight" ? 1 : -1);
+  if (e.code === "Space" && e.target === document.body) { e.preventDefault(); toggle(); }
+  if (e.key === "ArrowRight" || e.key === "ArrowLeft") step(e.key === "ArrowRight" ? 1 : -1);
 });
-
-/* ---------- mini player ----------
-   Notion removes an embed when you switch tab or page, so the sound would stop. The ↗ button
-   moves playback to a small window of its own that keeps playing. From then on this embed is a
-   remote: its buttons control the mini player. */
-const MINI = params.get("mini") === "1", MINI_NAME = "focus-sounds-mini";
-let remoteMode = !MINI && store.get("mode", "here") === "mini";
-let remotePlaying = false;                            // what the mini player is doing, shown here
-const local = {
-  toggle: () => toggle(),
-  select: id => select(SOUNDS.find(s => s.id === id) || current),
-  step: d => step(d),
-  volume: d => setVolume(d),
-  ping: () => {},
-};
-function miniUrl(play) {
-  const q = new URLSearchParams({ mini:"1", s:current.id, vol:volume, play: play ? "1" : "0" });
-  if (current.variants) q.set("v", vIdx[current.id]);
-  if (params.get("theme")) q.set("theme", params.get("theme"));
-  return location.origin + location.pathname + "?" + q;
-}
-function openMini(play) {                             // reuse the mini window when it is open
-  const w = window.open("", MINI_NAME, "popup,width=440,height=110");
-  if (!w) { note("Allow pop-ups for the mini player"); return null; }
-  let fresh = false;
-  try { fresh = w.location.href === "about:blank"; } catch {}
-  if (fresh) w.location.replace(miniUrl(play));
-  return { w, fresh };
-}
-function do_(cmd, arg) {
-  if (!remoteMode || (playing && !remotePlaying)) return local[cmd](arg);   // until the mini player takes over
-  const m = openMini(cmd === "toggle" ? true : playing);
-  if (!m) return;
-  if (cmd === "select") { current = SOUNDS.find(s => s.id === arg) || current; store.set("sound", current.id); render(); }
-  if (!m.fresh || cmd !== "toggle") setTimeout(() => m.w.postMessage({ focusSounds:cmd, arg }, location.origin), m.fresh ? 1500 : 0);
-}
-async function popOut() {
-  remoteMode = true; store.set("mode", "mini");
-  remotePlaying = false;
-  const m = openMini(playing);                        // local sound keeps going until the mini player starts
-  if (m && !m.fresh) { m.w.postMessage({ focusSounds:"sync", arg:{ s:current.id, v:vIdx[current.id], vol:volume, play:playing } }, location.origin); m.w.focus(); }
-}
-let remotes = [];
-window.addEventListener("message", e => {
-  if (e.origin !== location.origin || !e.data) return;
-  const d = e.data;
-  if (MINI && d.focusSounds) {                        // the mini player obeys the embed
-    if (!remotes.includes(e.source)) remotes.push(e.source);
-    if (d.focusSounds === "sync") applySync(d.arg); else local[d.focusSounds](d.arg);
-    setTimeout(sendState, 50);
-  }
-  if (!MINI && d.focusState) {                        // the embed shows what the mini player does
-    remoteMode = true; store.set("mode", "mini");
-    if (d.focusState.playing && playing) { playing = false; media(); stopKind(current); }   // hand over
-    remotePlaying = d.focusState.playing;
-    const s = SOUNDS.find(x => x.id === d.focusState.s);
-    if (s && s !== current && !playing) { current = s; store.set("sound", s.id); }
-    render();
-  }
-});
-let probing = false;                                  // mini player: true while checking if it may start by itself
-function sendState() {
-  if (probing) return;
-  remotes = remotes.filter(r => { try { r.postMessage({ focusState:{ playing, s:current.id } }, location.origin); return true; } catch { return false; } });
-}
-async function applySync(a) {
-  const s = SOUNDS.find(x => x.id === a.s) || current;
-  if (s.variants && a.v != null) vIdx[s.id] = +a.v;
-  volume = +a.vol || volume; if (master) ramp(master.gain, volume);
-  if (s !== current) await select(s);
-  if (a.play && !playing) await toggle();
-}
-if (MINI) {
-  document.body.classList.add("mini"); document.title = "Focus sounds";
-  const s = SOUNDS.find(x => x.id === params.get("s"));
-  if (s) current = s;
-  if (s && s.variants && params.get("v") != null) vIdx[s.id] = +params.get("v");
-  if (params.get("vol")) volume = +params.get("vol");
-  if (window.opener) remotes.push(window.opener);
-  const origRender = render;
-  render = () => { origRender(); sendState(); };
-  if (params.get("play") === "1") {                   // start at once when the browser allows it
-    probing = true; toggle();
-    setTimeout(() => {                                // blocked: show PLAY (pulsing), one click starts it
-      const live = current.kind === "playlist" ? !PL.els[PL.cur].paused : ctx && ctx.state === "running";
-      if (playing && !live) { playing = false; render(); media(); stopKind(current); setWait(true); }
-      probing = false; if (live) sendState();
-    }, 1500);
-  } else setWait(true);
-}
-if (remoteMode) {                                     // embed came back: ask the mini player what it plays
-  try {
-    const w = window.open("", MINI_NAME, "popup,width=440,height=110");
-    let fresh = false; try { fresh = w && w.location.href === "about:blank"; } catch {}
-    if (w && fresh) w.close(); else if (w) w.postMessage({ focusSounds:"ping" }, location.origin);
-  } catch {}
-}
 render();
 </script>
 </body>
