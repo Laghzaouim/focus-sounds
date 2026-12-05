@@ -442,6 +442,8 @@ $("moreBtn").onclick = e => { e.stopPropagation(); openMore(more.classList.conta
 $("shuf").onclick = e => { e.stopPropagation(); toggleShuffle(); openMore(true); };
 $("vol").oninput = e => { setVolume(e.target.value / 100); openMore(true); };
 more.addEventListener("click", e => e.stopPropagation());
+more.addEventListener("pointerenter", () => clearTimeout(moreTimer));   // stays open while the pointer is on it
+more.addEventListener("pointerleave", () => { if (!more.classList.contains("closed")) openMore(true); });
 document.addEventListener("click", () => { if (!more.classList.contains("closed")) openMore(false); });
 document.addEventListener("keydown", e => {
   if (e.code === "Space" && e.target === document.body) { e.preventDefault(); toggle(); }
