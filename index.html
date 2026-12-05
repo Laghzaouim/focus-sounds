@@ -227,6 +227,7 @@ async function applyVariant(s, active) {
     if (active && v === 2) { await g.rain.start(); ramp(g.rain.gain.gain, g.levels[2]); }
     else { ramp(g.rain.gain.gain, 0); setTimeout(() => { if (!(playing && current === s && vIdx[s.id] === 2)) g.rain.stop(); }, FADE * 1000); }
   }
+  if (s.kind === "rain" && active) g.loops.forEach(l => l.load());
   if (s.kind === "rain") for (const [i, l] of g.loops.entries()) {
     if (active && i === v) { await l.start(); ramp(l.gain.gain, 1); }
     else { ramp(l.gain.gain, 0); setTimeout(() => { if (!(playing && current === s && vIdx[s.id] === i)) l.stop(); }, FADE * 1000); }
@@ -280,13 +281,20 @@ const plLevel = () => volume * current.level;
 function playNext(first, xf = XF) {
   const t = PL.list[PL.i++ % PL.list.length];
   const prev = PL.els[PL.cur]; PL.cur ^= 1; const el = PL.els[PL.cur];
-  el._x = false; el.volume = 0; el.src = t.url; el.play().catch(() => {});
+  clearInterval(el._f); el._x = false; el.volume = 0;
+  if (el.getAttribute("src") !== t.url) el.src = t.url; else el.currentTime = 0;
+  el.play().catch(() => {});
   fadeTo(el, plLevel(), first ? FADE : xf);
   if (!first) fadeTo(prev, 0, xf, () => { if (PL.els[PL.cur] !== prev) prev.pause(); });
 }
 PL.els.forEach(el => {
   el.preload = "auto";
-  el.addEventListener("playing", () => { if (el === PL.els[PL.cur]) { setWait(false); note(""); } });
+  el.addEventListener("playing", () => {
+    if (el !== PL.els[PL.cur]) return;
+    setWait(false); note("");
+    const idle = PL.els[PL.cur ^ 1], nxt = PL.list[PL.i % PL.list.length];
+    setTimeout(() => { if (idle.paused && nxt && idle.getAttribute("src") !== nxt.url) { idle.src = nxt.url; idle.load(); } }, (XF + 2) * 1000);
+  });
   el.addEventListener("timeupdate", () => {
     if (el !== PL.els[PL.cur] || el._x || !plOn() || !el.duration) return;
     if (el.duration - el.currentTime <= XF) { el._x = true; playNext(); }
@@ -339,11 +347,19 @@ function step(d) {
   if (s.kind === "playlist") {
     if (!plOn() || !PL.list.length) return;
     if (d < 0) PL.i = (PL.i - 2 + PL.list.length * 2) % PL.list.length;
+    flash(s.tab + (d > 0 ? " · next" : " · previous"));
     return playNext(false, 1.2);
   }
   const n = s.variants.length;
   vIdx[s.id] = (vIdx[s.id] + d + n) % n; store.set("v-" + s.id, vIdx[s.id]); media();
+  flash(s.tab + " · " + variantName(s));
   if (playing && gen[s.id]) applyVariant(s, true);
+}
+let flashTimer;
+function flash(text) {                                // the pill shows what changed, for 2 seconds
+  const b = tabs.querySelector(`[data-id="${current.id}"]`);
+  b.textContent = text; clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => { b.textContent = current.tab; }, 2000);
 }
 function setVolume(d) {
   volume = Math.round(Math.min(1, Math.max(0.05, volume + d)) * 100) / 100;
@@ -371,8 +387,10 @@ const keeper = new Audio((() => {
 keeper.loop = true;
 if ("mediaSession" in navigator) {
   const ms = navigator.mediaSession, on = (a, f) => { try { ms.setActionHandler(a, f); } catch {} };
-  on("play", () => !playing && toggle());
-  on("pause", () => playing && toggle());
+  let last = 0;
+  const press = () => { const t = Date.now(); if (t - last < 300) return; last = t; toggle(); };
+  on("play", press);                                  // the Mac has one play/pause key: every press flips
+  on("pause", press);
   on("stop", () => playing && toggle());
   on("nexttrack", () => step(1));
   on("previoustrack", () => step(-1));
