@@ -367,14 +367,10 @@ const keeper = new Audio((() => {
   return URL.createObjectURL(new Blob([b], { type:"audio/wav" }));
 })());
 keeper.loop = true;
-function step(d) {
-  if (current.kind === "playlist" && plOn() && PL.list.length) {           // Lofi: next or previous song
-    if (d < 0) PL.i = (PL.i - 2 + PL.list.length * 2) % PL.list.length;
-    playNext(false, 1.2);
-  } else {                                                                 // others: next or previous sound
-    const i = SOUNDS.indexOf(current) + d;
-    select(SOUNDS[(i + SOUNDS.length) % SOUNDS.length]);
-  }
+function step(d) {                                    // next / previous song, inside the current sound only
+  if (current.kind !== "playlist" || !plOn() || !PL.list.length) return;
+  if (d < 0) PL.i = (PL.i - 2 + PL.list.length * 2) % PL.list.length;
+  playNext(false, 1.2);
 }
 if ("mediaSession" in navigator) {
   const ms = navigator.mediaSession, on = (a, f) => { try { ms.setActionHandler(a, f); } catch {} };
