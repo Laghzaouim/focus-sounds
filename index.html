@@ -6,7 +6,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Focus sounds</title>
 <style>
-  :root { --b:clamp(20px, min(10vw, 42vh), 40px); --bg:#191919; --fg:#fff; --track:rgba(255,255,255,.14); --sel-fg:#191919; }
+  /* every fold uses one smooth curve, and grows to the real size of its content (not to a guessed maximum), so it moves evenly from start to end */
+  :root { interpolate-size:allow-keywords; --ease:cubic-bezier(.4, 0, .2, 1); --b:clamp(20px, min(10vw, 42vh), 40px); --bg:#191919; --fg:#fff; --track:rgba(255,255,255,.14); --sel-fg:#191919; }
   :root[data-theme="light"] { --bg:#fff; --fg:#191919; --track:rgba(0,0,0,.07); --sel-fg:#fff; }
   * { box-sizing:border-box; margin:0; }
   [hidden] { display:none !important; }
@@ -23,18 +24,26 @@
   .more { justify-self:start; }
   /* both sides: a filled pill; tapped, it opens into a light track with the choices, and folds back */
   .tabs, .more { display:flex; align-items:center; flex-wrap:nowrap; gap:2px; padding:clamp(1px, min(1.2vw, 3vh), 6px); border-radius:999px; background:var(--track); max-width:100%;
-    transition:background .25s, padding .25s, gap .25s; }
+    transition:background .3s var(--ease), padding .3s var(--ease), gap .3s var(--ease); }
   .more { gap:clamp(2px, 1vw, 8px); }
   .tabs.closed, .more.closed { background:transparent; padding:0; gap:0; }
   .opts { display:flex; align-items:center; gap:clamp(2px, 1vw, 8px); overflow:hidden; max-width:300px; opacity:1; min-width:0; padding-right:clamp(2px, 1vw, 8px);
-    transition:max-width .25s, opacity .2s, padding .25s; }
-  .more.closed .opts { max-width:0; opacity:0; padding:0; pointer-events:none; }
+    width:auto; transition:width .3s var(--ease), height .3s var(--ease), opacity .18s var(--ease) .1s, padding .3s var(--ease); }
+  .more.closed .opts { width:0; opacity:0; padding:0; pointer-events:none; transition:width .3s var(--ease), height .3s var(--ease), opacity .1s linear, padding .3s var(--ease); }
   #vol { flex:0 1 auto; width:clamp(60px, 14vw, 120px); min-width:36px; accent-color:var(--fg); cursor:pointer; }
   .pill .ico { display:none; width:1.25em; height:1.25em; }
-  .tabs { overflow-x:auto; scrollbar-width:none; }
-  .tabs button { transition:max-width .25s, padding .25s, opacity .2s; max-width:140px; overflow:hidden; white-space:nowrap; }
-  .tabs.closed button:not([aria-pressed="true"]) { max-width:0; padding-left:0; padding-right:0; opacity:0; pointer-events:none; }
+  .tabs { position:relative; overflow-x:auto; scrollbar-width:none; }
+  /* unfolding: the room opens first and the words fade in once there is space; folding: the words
+     fade out first, then the room closes. So text never squeezes or overlaps. */
+  .tabs button { width:auto; height:auto; max-width:140px; overflow:hidden; white-space:nowrap;
+    transition:width .3s var(--ease), height .3s var(--ease), padding .3s var(--ease), opacity .18s var(--ease) .1s, background .15s var(--ease); }
+  .tabs.closed button { transition:width .3s var(--ease), height .3s var(--ease), padding .3s var(--ease), opacity .1s linear, background .15s var(--ease); }
+  .tabs.closed button:not([aria-pressed="true"]) { width:0; padding-left:0; padding-right:0; opacity:0; pointer-events:none; }
   .tabs::-webkit-scrollbar { display:none; }
+  /* a row of sounds wider than its room scrolls: soft edges show there is more to the left or right */
+  .tabs.left { --l:14px; } .tabs.right { --r:14px; }
+  .tabs.left, .tabs.right { -webkit-mask-image:linear-gradient(to right, transparent, #000 var(--l, 0px), #000 calc(100% - var(--r, 0px)), transparent);
+    mask-image:linear-gradient(to right, transparent, #000 var(--l, 0px), #000 calc(100% - var(--r, 0px)), transparent); }
   .tabs button, .pill {
     flex:none; font:inherit; font-weight:700; font-size:clamp(10px, min(3.6vw, 11vh), 15px); line-height:1.25; color:var(--fg); opacity:.85;
     background:none; border:0; border-radius:999px; padding:clamp(2px, min(1.6vw, 4vh), 8px) clamp(6px, 2.6vw, 15px); cursor:pointer;
@@ -63,29 +72,37 @@
     .pill .ico { display:block; }
     .pill { padding-left:clamp(2px, min(1.6vw, 4vh), 8px); padding-right:clamp(2px, min(1.6vw, 4vh), 8px); }
   }
-  /* narrow: only one side open at a time */
-  @media (max-width:639px) { body.more-open .tabs { display:none; } body.tabs-open .more { display:none; } body.more-open, body.tabs-open { grid-template-columns:auto auto; justify-content:center; } }
+  /* narrow: one side open at a time. The open side slides into the room of the other side,
+     which fades out; PLAY glides along (the columns animate, nothing appears or vanishes at once). */
+  @media (max-width:639px) {
+    body { transition:grid-template-columns .3s var(--ease); }
+    body.tabs-open { grid-template-columns:minmax(0, 1fr) auto minmax(0, 0fr); }
+    body.more-open { grid-template-columns:minmax(0, 0fr) auto minmax(0, 1fr); }
+    .tabs, .more { transition:background .3s var(--ease), padding .3s var(--ease), gap .3s var(--ease), opacity .2s var(--ease), visibility 0s; }
+    body.more-open .tabs, body.tabs-open .more { opacity:0; visibility:hidden; pointer-events:none;
+      transition:background .3s var(--ease), padding .3s var(--ease), gap .3s var(--ease), opacity .15s var(--ease), visibility 0s .15s; }
+  }
   @media (max-width:239px) and (min-height:120px) {
     :root { --b:clamp(24px, min(20vw, 22vh), 44px); }
-    body { grid-template-columns:minmax(0, 1fr); justify-items:center; }
-    body.more-open { grid-template-columns:minmax(0, 1fr); }
+    body, body.more-open, body.tabs-open { grid-template-columns:minmax(0, 1fr); justify-items:center; transition:none; }
     .tabs, .more { justify-self:center; }
-    body.more-open, body.tabs-open { grid-template-columns:minmax(0, 1fr); }
-    /* opened, both sides unfold downward as a list, so nothing runs off the sides */
-    .tabs { position:relative; }
-    .tabs:not(.closed) { flex-direction:column; align-items:stretch; border-radius:16px; padding:4px; overflow-x:hidden; overflow-y:auto;
-      max-height:calc(100vh - var(--b) - 28px); }
-    .tabs button { max-height:3em; transition:max-width .25s, max-height .25s, padding .25s, opacity .2s, background .15s; }
-    .tabs.closed button:not([aria-pressed="true"]) { max-height:0; }
+    body.more-open .tabs, body.tabs-open .more { opacity:1; visibility:visible; pointer-events:auto; }
+    /* both sides are vertical lists, open or closed: they only grow and shrink in height, nothing
+       turns sideways, and both stay in place so PLAY glides instead of jumping */
+    .tabs { position:relative; flex-direction:column; align-items:center; border-radius:16px; overflow-x:hidden; overflow-y:auto;
+      max-height:calc(100vh - var(--b) - 3.2em - 24px); }
+    .tabs:not(.closed) { padding:4px; }
+    .tabs.closed button:not([aria-pressed="true"]) { width:auto; height:0; padding-top:0; padding-bottom:0;
+      padding-left:clamp(6px, 2.6vw, 15px); padding-right:clamp(6px, 2.6vw, 15px); }
     .tabs:not(.closed) button:not([aria-pressed="true"]):hover { background:var(--track); opacity:1; }
     /* a long list scrolls: soft edges show there is more above or below */
     .tabs.up { --t:14px; } .tabs.down { --d:14px; }
     .tabs.up, .tabs.down { -webkit-mask-image:linear-gradient(transparent, #000 var(--t, 0px), #000 calc(100% - var(--d, 0px)), transparent);
       mask-image:linear-gradient(transparent, #000 var(--t, 0px), #000 calc(100% - var(--d, 0px)), transparent); }
-    .more:not(.closed) { flex-direction:column; border-radius:16px; padding:4px 4px 8px; gap:6px; }
-    .opts { flex-direction:column; gap:8px; max-width:none; max-height:120px; padding:0;
-      transition:max-height .25s, opacity .2s; }
-    .more.closed .opts { max-width:0; max-height:0; }
+    .more { flex-direction:column; border-radius:16px; }
+    .more:not(.closed) { padding:4px 4px 8px; gap:6px; }
+    .opts { flex-direction:column; gap:8px; max-width:none; height:auto; padding:0; }
+    .more.closed .opts { width:auto; height:0; }
     .more:not(.closed) .pill { min-width:calc(var(--b) * .8); }
     #vol { min-width:30px; width:min(84px, 64vw); margin:0 6px; }
   }
@@ -386,22 +403,38 @@ const stopKind = s => s.kind === "playlist" ? stopPlaylist() : stopGen(s);
 
 /* The sound choices stay folded into one pill; tap it to see all, they fold back after a choice. */
 let closeTimer;
-function openTabs() { if (typeof openMore === "function") openMore(false); tabs.classList.remove("closed"); tabs.setAttribute("aria-expanded", "true"); document.body.classList.add("tabs-open"); closeTabs(6000);
-  setTimeout(() => { const b = tabs.querySelector('[aria-pressed="true"]');   // the chosen sound stays in sight
-    if (!b) return;
-    if (getComputedStyle(tabs).flexDirection === "column") {                  // list: the chosen sound in the middle
-      tabs.scrollTop = Math.max(0, b.offsetTop + b.offsetHeight / 2 - tabs.clientHeight / 2); edges();
-    }
-    else tabs.scrollLeft = Math.max(0, b.offsetLeft + b.offsetWidth - tabs.clientWidth + 8); }, 300); }
+/* In the narrow, tall widget both sides open downward: when one side takes over from the other,
+   it waits until the other has mostly folded, so the two never need the room at the same time. */
+const vertical = () => matchMedia("(max-width:239px) and (min-height:120px)").matches;
+const HANDOVER = 140;
+function openTabs() {
+  const handover = typeof openMore === "function" && !more.classList.contains("closed");
+  if (handover) openMore(false);
+  const go = () => {
+    tabs.classList.remove("closed"); tabs.setAttribute("aria-expanded", "true"); document.body.classList.add("tabs-open"); closeTabs(6000);
+    // the chosen sound stays in sight while the list unfolds: the list grows around it, frame by frame
+    const b = tabs.querySelector('[aria-pressed="true"]'), end = performance.now() + 360;
+    (function follow() {
+      if (!b || tabs.classList.contains("closed")) return;
+      if (getComputedStyle(tabs).flexDirection === "column") tabs.scrollTop = b.offsetTop + b.offsetHeight / 2 - tabs.clientHeight / 2;
+      else tabs.scrollLeft = b.offsetLeft + b.offsetWidth - tabs.clientWidth + 8;
+      edges();
+      if (performance.now() < end) requestAnimationFrame(follow);
+    })();
+  };
+  if (handover && vertical()) setTimeout(go, HANDOVER); else go();
+}
 function closeTabs(ms) {
   clearTimeout(closeTimer);
-  closeTimer = setTimeout(() => { tabs.classList.add("closed"); tabs.setAttribute("aria-expanded", "false"); document.body.classList.remove("tabs-open"); tabs.classList.remove("up", "down"); tabs.scrollLeft = 0; tabs.scrollTop = 0; }, ms);
+  closeTimer = setTimeout(() => { tabs.classList.add("closed"); tabs.setAttribute("aria-expanded", "false"); document.body.classList.remove("tabs-open"); setTimeout(edges, 300); }, ms);   // the list folds; its scroll follows by itself
 }
 /* the open list scrolls when the widget is short: fade only the edge that hides more sounds */
 function edges() {
-  const open = !tabs.classList.contains("closed") && getComputedStyle(tabs).flexDirection === "column";
-  tabs.classList.toggle("up", open && tabs.scrollTop > 1);
-  tabs.classList.toggle("down", open && tabs.scrollTop + tabs.clientHeight < tabs.scrollHeight - 1);
+  const open = !tabs.classList.contains("closed"), col = getComputedStyle(tabs).flexDirection === "column";
+  tabs.classList.toggle("up", open && col && tabs.scrollTop > 1);
+  tabs.classList.toggle("down", open && col && tabs.scrollTop + tabs.clientHeight < tabs.scrollHeight - 1);
+  tabs.classList.toggle("left", open && !col && tabs.scrollLeft > 1);
+  tabs.classList.toggle("right", open && !col && tabs.scrollLeft + tabs.clientWidth < tabs.scrollWidth - 1);
 }
 tabs.addEventListener("scroll", () => { edges(); if (!tabs.classList.contains("closed")) closeTabs(6000); }, { passive:true });
 document.addEventListener("click", () => { if (!tabs.classList.contains("closed")) closeTabs(0); });
@@ -447,9 +480,13 @@ function toggleShuffle() {
 let moreTimer;
 const more = $("more");
 function openMore(open) {
-  more.classList.toggle("closed", !open); $("moreBtn").setAttribute("aria-expanded", open);
-  document.body.classList.toggle("more-open", open);
+  const handover = open && more.classList.contains("closed") && !tabs.classList.contains("closed");
   if (open && !tabs.classList.contains("closed")) closeTabs(0);
+  const apply = () => {
+    more.classList.toggle("closed", !open); $("moreBtn").setAttribute("aria-expanded", open);
+    document.body.classList.toggle("more-open", open);
+  };
+  if (handover && vertical()) setTimeout(apply, HANDOVER); else apply();
   clearTimeout(moreTimer);                            // folds back 6 s after use, never while the pointer is on it
   if (open) moreTimer = setTimeout(function fold() { if (more.matches(":hover")) moreTimer = setTimeout(fold, 1000); else openMore(false); }, 6000);
 }
