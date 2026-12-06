@@ -71,9 +71,23 @@
     body.more-open { grid-template-columns:minmax(0, 1fr); }
     .tabs, .more { justify-self:center; }
     body.more-open, body.tabs-open { grid-template-columns:minmax(0, 1fr); }
-    body.more-open .tabs, body.tabs-open .more { display:flex; }
-    .more:not(.closed) { flex-wrap:wrap; justify-content:center; border-radius:16px; }
-    #vol { min-width:30px; width:clamp(30px, 45vw, 90px); }
+    /* opened, both sides unfold downward as a list, so nothing runs off the sides */
+    .tabs { position:relative; }
+    .tabs:not(.closed) { flex-direction:column; align-items:stretch; border-radius:16px; padding:4px; overflow-x:hidden; overflow-y:auto;
+      max-height:calc(100vh - var(--b) - 28px); }
+    .tabs button { max-height:3em; transition:max-width .25s, max-height .25s, padding .25s, opacity .2s, background .15s; }
+    .tabs.closed button:not([aria-pressed="true"]) { max-height:0; }
+    .tabs:not(.closed) button:not([aria-pressed="true"]):hover { background:var(--track); opacity:1; }
+    /* a long list scrolls: soft edges show there is more above or below */
+    .tabs.up { --t:14px; } .tabs.down { --d:14px; }
+    .tabs.up, .tabs.down { -webkit-mask-image:linear-gradient(transparent, #000 var(--t, 0px), #000 calc(100% - var(--d, 0px)), transparent);
+      mask-image:linear-gradient(transparent, #000 var(--t, 0px), #000 calc(100% - var(--d, 0px)), transparent); }
+    .more:not(.closed) { flex-direction:column; border-radius:16px; padding:4px 4px 8px; gap:6px; }
+    .opts { flex-direction:column; gap:8px; max-width:none; max-height:120px; padding:0;
+      transition:max-height .25s, opacity .2s; }
+    .more.closed .opts { max-width:0; max-height:0; }
+    .more:not(.closed) .pill { min-width:calc(var(--b) * .8); }
+    #vol { min-width:30px; width:min(84px, 64vw); margin:0 6px; }
   }
   @media (max-width:129px) and (max-height:119px), (max-width:79px), (max-height:21px) {
     body { grid-template-columns:auto; justify-content:center; }
@@ -374,11 +388,22 @@ const stopKind = s => s.kind === "playlist" ? stopPlaylist() : stopGen(s);
 let closeTimer;
 function openTabs() { if (typeof openMore === "function") openMore(false); tabs.classList.remove("closed"); tabs.setAttribute("aria-expanded", "true"); document.body.classList.add("tabs-open"); closeTabs(6000);
   setTimeout(() => { const b = tabs.querySelector('[aria-pressed="true"]');   // the chosen sound stays in sight
-    if (b) tabs.scrollLeft = Math.max(0, b.offsetLeft + b.offsetWidth - tabs.clientWidth + 8); }, 300); }
+    if (!b) return;
+    if (getComputedStyle(tabs).flexDirection === "column") {                  // list: the chosen sound in the middle
+      tabs.scrollTop = Math.max(0, b.offsetTop + b.offsetHeight / 2 - tabs.clientHeight / 2); edges();
+    }
+    else tabs.scrollLeft = Math.max(0, b.offsetLeft + b.offsetWidth - tabs.clientWidth + 8); }, 300); }
 function closeTabs(ms) {
   clearTimeout(closeTimer);
-  closeTimer = setTimeout(() => { tabs.classList.add("closed"); tabs.setAttribute("aria-expanded", "false"); document.body.classList.remove("tabs-open"); tabs.scrollLeft = 0; }, ms);
+  closeTimer = setTimeout(() => { tabs.classList.add("closed"); tabs.setAttribute("aria-expanded", "false"); document.body.classList.remove("tabs-open"); tabs.classList.remove("up", "down"); tabs.scrollLeft = 0; tabs.scrollTop = 0; }, ms);
 }
+/* the open list scrolls when the widget is short: fade only the edge that hides more sounds */
+function edges() {
+  const open = !tabs.classList.contains("closed") && getComputedStyle(tabs).flexDirection === "column";
+  tabs.classList.toggle("up", open && tabs.scrollTop > 1);
+  tabs.classList.toggle("down", open && tabs.scrollTop + tabs.clientHeight < tabs.scrollHeight - 1);
+}
+tabs.addEventListener("scroll", () => { edges(); if (!tabs.classList.contains("closed")) closeTabs(6000); }, { passive:true });
 document.addEventListener("click", () => { if (!tabs.classList.contains("closed")) closeTabs(0); });
 
 async function toggle() {
